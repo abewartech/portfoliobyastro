@@ -1,0 +1,76 @@
+---
+title: "Tech Watch — Rabu, 9 Des 2026"
+publishDate: 2026-12-09 07:21:00
+description: "Zword menghadirkan mesin reverse engineering yang dibangun untuk agen AI, Nano Banana 3 menjadi model gambar Google paling presisi, Cloudflare CLI 1.0 resmi GA sebagai pengganti Wrangler, dan Copilot Fusion memuncaki agen coding dengan biaya sepertiga."
+tags:
+  - AI
+  - LLM
+  - Open Source
+  - Tech Watch
+---
+
+## 1. Zword: mesin reverse engineering yang dibangun untuk agen AI
+
+Zword (1.263 star sejak dibuat 7 Desember, Rust, Apache-2.0) membaca executable, library, firmware, dan paket aplikasi, menemukan fungsi-fungsinya, mengikuti setiap referensi, lalu mendekompilasi kode mesin menjadi C bersih bertipe. Klaim kecepatannya konkret: seluruh fungsi dalam binary berisi 12.000 fungsi terdekompilasi dalam waktu di bawah 7 detik, dan pada lima binary dunia nyata ia mengubah 34.063 fungsi menjadi pseudocode dalam 18 detik tanpa satu pun kegagalan. Ia dikirim sebagai dua binary tanpa runtime tambahan: `zword` untuk terminal dan skrip, serta `zword-mcp`, server MCP yang bisa dipakai banyak agen sekaligus di Linux, macOS, dan Windows.
+
+Yang membedakannya dari decompiler klasik adalah orientasi agennya. MCP bersifat native, bukan tempelan: agen mendapat tool satu panggilan untuk find, decompile, callers, strings, dan diff, dengan jawaban ringkas berpaginasi agar fungsi besar tetap muat di konteks model, dan sweep yang terputus bisa dilanjutkan dari titik berhentinya. Setiap jawaban menyatakan mana yang dibaca langsung dari file dan mana yang disimpulkan, tiap fungsi berstatus `complete` atau `partial`, dan pseudocode-nya mengutip instruksi aslinya; pada setiap gate run, lebih dari 300 fungsi hasil dekompilasi dikompilasi ulang dan dieksekusi melawan binary aslinya. README-nya juga mengklaim outputnya menang 53 berbanding 33 melawan Ghidra 12.2 dalam perbandingan per fungsi. Untuk workflow reverse engineering yang selama ini bertumpu pada Ghidra dan REA, Zword layak diuji berdampingan: agen bisa bertanya "apa yang dilakukan binary ini" dan menerima fungsi, caller, pseudocode, dan buktinya dalam satu panggilan.
+
+Sumber: [sai2fast/zword](https://github.com/sai2fast/zword)
+
+## 2. Nano Banana 3: model gambar Google paling presisi
+
+Google memperkenalkan Nano Banana 3 pada 8 Desember sebagai model gambar terbaik dan paling presisinya, menjawab keluhan pengguna setahun terakhir soal kontrol yang kurang granular. Model ini memahami isi gambar pada level objek: ia mengenali objek, subjek, dan detail individual lalu memisahkannya menjadi bagian-bagian yang bisa diubah satu per satu tanpa mengulang dari awal. Pengguna bisa mengisolasi objek apa pun dengan tap, coretan, atau deskripsi prompt dan mengeditnya sementara sisa adegan tetap utuh; memecah gambar datar menjadi layer background, objek, dan teks dengan isian untuk bagian yang sebelumnya tertutup; mewarnai ulang objek dengan kode hex persis atau mengganti gaya teks dengan menyebut nama font; dan membuat background transparan untuk stiker, ikon, dan aset.
+
+Di API dan Google Flow, output SVG menaikkan layer statis menjadi teks hidup yang bisa ditulis ulang, diganti gayanya, dan dipindah di dalam file vektor, lengkap dengan efek sadar adegan seperti bayangan yang bergeser mengikuti perubahan dan label yang menyesuaikan permukaan melengkung. Peningkatan lainnya mencakup konsistensi multi-turn dan subjek antar-adegan, render teks yang tajam termasuk lokalisasi teks di dalam visual, output native 1K dan 2K dengan upscale hingga 4K dan 8K, kontrol gaya dari beberapa gambar referensi, dan penalaran berbasis pengetahuan dunia Gemini. Nano Banana 3 meluncur global mulai 8 Desember: di aplikasi Gemini, Google Search, dan Gemini Notebook untuk semua orang; di Google Flow dan alat kreatif seperti Adobe, Figma Weave, dan Comfy untuk kreator; serta lewat Gemini API tier berbayar dan Google AI Studio untuk builder. Setiap gambar membawa watermark SynthID dan C2PA Content Credentials. Untuk kebutuhan aset visual — banner toko, thumbnail, stok gambar — kemampuan edit per objek dan teks editable di dalam SVG adalah lompatan praktis dari generasi gambar sekali jadi.
+
+Sumber: [Introducing Nano Banana 3](https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/)
+
+## 3. Cloudflare CLI (cf) 1.0 resmi GA, pengganti Wrangler
+
+Cloudflare CLI (`cf`) 1.0 kini generally available dan menjadi CLI default yang direkomendasikan untuk semua proyek Cloudflare, baru maupun lama; instalasinya cukup `npm install --global cf@latest`. Satu CLI ini membuka seluruh platform Cloudflare lewat lebih dari 2.900 perintah yang dihasilkan langsung dari skema API Cloudflare. Setiap perintah API menulis JSON terstruktur ke stdout dan mengirim prompt, progres, serta metadata paginasi ke stderr, sehingga perintah bekerja sama baiknya secara interaktif, dalam pipeline shell, maupun oleh coding agent — dan semuanya mendukung `--dry-run`. Agen maupun manusia tidak perlu menghafal ribuan perintah: `cf cli search "create a DNS record"` menemukan perintah yang tepat dari bahasa biasa tanpa login, `cf schema` menampilkan path API dan field body persisnya, dan `cf docs search` mencari dokumentasi live dari terminal.
+
+Perubahan terbesar di repositori adalah `cloudflare.config.ts`: konfigurasi TypeScript ter-type-check yang menggantikan `wrangler.jsonc`/`wrangler.toml`, dengan autocomplete dan validasi di editor maupun language server agen, tipe binding yang terinferensi dari entrypoint Worker, logika TypeScript sungguhan (import, helper, environment variable, nilai async), dan mode menggantikan blok `env` yang terduplikasi. Di sisi build, `cf` mengintegrasikan plugin Vite Cloudflare 2.0 dengan Vite 8 dan bundler Rust Rolldown (10–30 kali lebih cepat dari Rollup menurut benchmark Rolldown), scaffolding `cf init`, dan Build Output v1: `cf build` menulis artefak standar yang bisa di-deploy berulang kali dengan `--prebuilt` sehingga CI membangun sekali lalu men-deploy artefak yang persis sama. Migrasi proyek Wrangler cukup satu perintah, `cf migrate` (dengan `--dry-run` untuk pratinjau), yang mengonversi konfigurasi sambil mempertahankan nama Worker, binding, resource ID, route, dan trigger. Bagi stack Pages, Workers, D1, dan R2, ini jalur upgrade yang jelas — dan desain JSON-plus-dry-run-nya memang dibuat agar agen bisa mengoperasikan Cloudflare tanpa menebak-nebak.
+
+Sumber: [Cloudflare CLI (cf) 1.0 is now generally available](https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/)
+
+## 4. Copilot Fusion: peringkat 1 agen coding dengan biaya sepertiga
+
+Tugas coding berjam-jam bisa memakan ratusan panggilan model: kebanyakan rutin (membaca file, menjalankan tes, memperbaiki import), sedikit yang menentukan keberhasilan. GitHub Copilot Fusion, kini GA di semua paket Copilot, menyelesaikan masalah membedakan keduanya turn demi turn. Pengguna memilih level usaha (Standard, High, Max), dan untuk setiap turn Fusion memilih rencana: workflow (Single untuk kebanyakan turn; Cascade, di mana model efisien mencoba lalu judge read-only memberi skor 1–5 dan skor di bawah 3 diteruskan ke model lebih kuat; atau Critique, di mana satu model menyusun draf dan hingga tiga kritikus dari keluarga model berbeda meninjaunya), model untuk tiap peran, dan usaha penalarannya.
+
+Biaya tersembunyi sistem multi-model adalah prompt cache, dan Fusion memperlakukannya sebagai batasan desain: satu root model memiliki percakapan (judge dan kritikus hanya memberi masukan), root dipertahankan secara default (perubahan root turun dari 52% menjadi 37% turn dalam eksperimen online), dan perpindahan hanya terjadi bila sepadan dengan biaya membakar ulang riwayat. Hasilnya terukur: Copilot Fusion Max memuncaki Artificial Analysis Coding Agent Index v2.1 dengan skor 60 pada $4,13 per tugas — sekitar sepertiga biaya Claude Code dengan Opus 5.5 ($12,61), memakai kurang lebih separuh token dan selesai dalam waktu kurang dari separuhnya — serta memimpin Terminal-Bench 4.1 di 71,2%, 5,4 poin di depan Opus 5.5 dan Fable 5.2. Pelajaran yang bisa dipindahkan ke harness agen mana pun: workflow multi-model menang pada tugas panjang yang bisa diverifikasi, bukan pada percakapan multi-turn; perencana terpelajar membantu terutama di tempat aturan memberi model terlalu lemah; dan kebijakan routing harus tahan di trafik nyata, bukan hanya terlihat bagus offline. Sampai 31 Desember 2026 paket Copilot berbayar mendapat diskon 30% untuk biaya model Fusion.
+
+Sumber: [Copilot Fusion: #1 among coding agents, at one-third the cost](https://blog.github.com/ai-and-ml/copilot-fusion-1-among-coding-agents-at-one-third-the-cost/)
+
+## 5. State of AI 2026: agen kini mengonsumsi 79% token
+
+Laporan State of AI 2026 dari OpenRouter merangkum 3,13 kuadriliun token dan 209 miliar request dari Desember 2025 hingga November 2026 — 25 kali token tahun sebelumnya, dengan hampir separuh token tahun ini tiba dalam delapan minggu penuh terakhir. Pergeseran terbesarnya adalah lepas landasnya agen: kunci API agentik melampaui token manusia pada minggu 2 Februari dan mencapai 79% token pada November (naik dari 19% pada Desember 2025) serta 54% belanja, padahal hanya membuat 21% generasi request. Request agentik rata-rata membawa 86.200 token pada Oktober, sekitar 24 kali request manusia, dengan 112 turn per percakapan dan tool dipakai di 80% request. Karena agen membaca ulang konteksnya berkali-kali, cache menjadi penentu biaya: token input tak-tercache rata-rata hampir 8 kali lebih mahal dari token cache dan token output 28 kali lebih mahal; porsi input agentik yang dibaca dari cache naik dari 55% menjadi 91%.
+
+Pergeseran kedua adalah model open-weight yang menjadi benar-benar performan: porsinya naik dari 31% token menjadi 78% pada minggu 23 November, dipimpin DeepSeek (46% token open-weight) dan Z.ai, dengan tujuh dari sepuluh lab open-weight teratas berbasis di Tiongkok. Belanja tidak ikut berbalik sepenuhnya — model closed-weight masih mengambil hampir tiga perempat setiap dolar — tetapi harga rata-rata per token turun 84% sepanjang tahun sementara token berbayar tumbuh 52 kali dan belanja 8,4 kali. Sekitar 1,8 model baru meluncur di OpenRouter per hari pada 2026, dan 84% token November pergi ke model berusia di bawah tiga bulan. Untuk siapa pun yang meracik combo model gratis dan murah, laporan ini adalah data pasar yang jarang: agen adalah konsumen token dominan, cache adalah tuas biaya terbesar, dan open-weight kini memikul mayoritas beban kerja agentik.
+
+Sumber: [State of AI 2026](https://openrouter.ai/state-of-ai/2026)
+
+## 6. Action Decision Models: memilih aksi yang memajukan tugas computer use
+
+Memilih aksi yang masuk akal tidak menjamin kemajuan menuju tugas computer use. Paper arXiv 7 Desember ini memperkenalkan Action Decision Models (ADM), yang mempelajari preferensi aksi yang bisa dipakai ulang untuk test-time scaling maupun perbaikan aktor. Seorang guru memakai lookahead istimewa untuk membandingkan kelanjutan pendek dari aksi-aksi yang bersaing; seorang siswa mempelajari preferensi itu hanya dari observasi saat ini dan riwayat interaksi. Keputusan berbasis ADM menaikkan keberhasilan tugas rata-rata lebih dari 5% pada browser lokal dan 7,2% pada browser stealth di tiga benchmark web, termasuk sekitar 10% pada WebVoyager; Qwen3.5-9B yang di-SFT dengan ADM mencapai 60,1% keberhasilan pada OSWorld-Verified.
+
+Dua temuan membuatnya praktis. Pertama, head kompak 4M parameter menyamai keberhasilan web decoder 4B dengan FLOPs sistem sekitar 40% lebih sedikit — penilai aksi yang baik tidak harus besar. Kedua, preferensi yang sama bisa dipakai ulang untuk melatih aktor: pelatihan preferensi offline menaikkan keberhasilan 5,7%, dan RL online hingga 8% di atas baseline outcome-only pada Online-Mind2Web. Untuk otomasi layar dan browser, polanya jelas: pisahkan "aksi apa yang mungkin" dari "aksi apa yang memajukan tugas", latih penilai kecil untuk pertanyaan kedua, dan pakai penilai yang sama untuk memilih aksi saat runtime maupun memperbaiki kebijakan sesudahnya.
+
+Sumber: [Action Decision Models for Computer Use](https://arxiv.org/abs/2612.11711)
+
+## 7. Mengustomisasi agen dari trajectori masa lalu: ruang desain AGENTS.md dan skills
+
+Developer makin sering mengustomisasi agen coding mereka dengan menambang trajectori sesi masa lalu untuk menghasilkan aturan di file konteks agen (misalnya AGENTS.md) dan skills. Paper cs.SE 7 Desember ini berargumen bahwa pipeline teknisnya sudah banyak dieksplorasi, tetapi desain interaksi untuk menyebarkan pipeline semacam itu ke pengguna masih kurang diteliti. Dari analisis 10 sistem yang sudah ter-deploy dan wawancara kontekstual dengan 6 praktisi, penulis menyusun ruang desain interaksi berisi 6 layer dan 16 dimensi — peta pilihan yang harus dibuat siapa pun yang membangun fitur "agen belajar dari sesi kemarin".
+
+Agar ruang desain itu konkret dan bisa ditindaklanjuti, mereka membangun probe self-grounded yang bisa dijalankan: probe ini otomatis menghasilkan website yang mengisi setiap dimensi dengan contoh interaktif dari log sesi agen lokal pengguna sendiri, sehingga pengguna membandingkan pilihan desain melawan pengalaman hidupnya memakai agen coding. Evaluasi formatif dengan 5 praktisi menunjukkan rasional desain yang berbeda-beda dan celah sistematis di praktik yang ada. Bagi siapa pun yang memelihara AGENTS.md, skills, dan memori agen jangka panjang, paper ini memberi kerangka untuk memutuskan apa yang ditambang, bagaimana ditinjau, dan kapan aturan hasil tambangan boleh berlaku — bukan sekadar menumpuk aturan sampai konteks membengkak.
+
+Sumber: [Customizing Agents from Past Trajectories: An Interaction Design Space and Self-Grounded Probe](https://arxiv.org/abs/2612.11660)
+
+## 8. AI Engineering from Scratch: 542 pelajaran gratis untuk full-stack developer
+
+AI Engineering from Scratch (82.374 star, +219 hari ini, MIT) adalah kurikulum open-source gratis untuk belajar AI engineering dengan cara membangun: implementasikan internal model, pipeline retrieval, dan runtime agen, uji semuanya, periksa kegagalannya, dan simpan kode beserta hasil evaluasinya. Materinya mencakup 542 pelajaran dalam 20 fase, ditulis dalam Python, TypeScript, Rust, Julia, dan Go, dan bisa dipelajari lewat website, bersama coding agent, atau dengan menjalankan kode lokal. Ada jalur pembelajaran (learning routes), lab interaktif, dan tantangan proyek untuk mengarahkan urutan belajarnya.
+
+Detail yang membuatnya ramah agen: satu perintah `npx skills add rohitg00/ai-engineering-from-scratch` mengubah coding agent menjadi tutor untuk kurikulum ini. Untuk full-stack developer yang ingin naik kelas ke AI engineering tanpa kursus berbayar, struktur "pelajari, bangun, kirim untuk orang lain" dengan artefak evaluasi yang disimpan adalah format yang tepat — setiap fase menghasilkan kode dan bukti hasil, bukan sekadar catatan. Trending hari ini di GitHub menunjukkan minatnya sedang tinggi; kurikulum sebesar ini paling baik dicicil per fase mengikuti kebutuhan proyek nyata, misalnya fase retrieval sebelum membangun fitur RAG dan fase runtime agen sebelum memperluas otomasi.
+
+Sumber: [rohitg00/ai-engineering-from-scratch](https://github.com/rohitg00/ai-engineering-from-scratch)
+
+*Tech Watch terbit setiap pagi. Dikirim juga via Telegram setiap hari jam 7 pagi.*
